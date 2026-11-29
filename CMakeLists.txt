@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LB303 VERSION 0.99.7 LANGUAGES C CXX)
+project(LB303 VERSION 0.99.8 LANGUAGES C CXX)
 
 # Same JUCE 8 and static Windows CRT policy as LJuno-116 TEST95.
 if(MSVC)
@@ -61,6 +61,9 @@ target_sources(LB303 PRIVATE
     Source/PresetManager.cpp
     Source/PresetBrowser.h
     Source/PresetBrowser.cpp
+    Source/ParameterKeyboardTheme.h
+    Source/ShortcutPreferences.h
+    Source/ShortcutEditorPanel.h
     Source/PluginEditor.h
     Source/IncrementalParameterSearch.h
     Source/ParameterSearchKey.h
@@ -149,3 +152,11 @@ add_executable(LB303VelocityStateTest
     Source/SequencerState.cpp Tests/test_velocity_toggle_state.cpp)
 target_include_directories(LB303VelocityStateTest PRIVATE Tests/Shim Source)
 target_compile_features(LB303VelocityStateTest PRIVATE cxx_std_20)
+
+add_executable(LB303ParameterKeyboardTest Tests/ParameterKeyboardThemeTests.cpp)
+target_compile_features(LB303ParameterKeyboardTest PRIVATE cxx_std_20)
+
+add_executable(LB303ShortcutSettingsTest Tests/ShortcutSettingsTests.cpp)
+target_compile_features(LB303ShortcutSettingsTest PRIVATE cxx_std_20)
+target_compile_definitions(LB303ShortcutSettingsTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(LB303ShortcutSettingsTest PRIVATE juce::juce_gui_basics)

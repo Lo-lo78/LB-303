@@ -11,8 +11,8 @@
 
 namespace
 {
-constexpr auto lb303Version = "0.99.7";
-constexpr auto lb303ReleaseDate = "17 November 2026";
+constexpr auto lb303Version = "0.99.8";
+constexpr auto lb303ReleaseDate = "29 November 2026";
 constexpr auto lb303ProjectUrl = "https://github.com/Lo-lo78/LB-303";
 constexpr auto lb303ContactEmail = "vmanolo301@gmail.com";
 constexpr auto lb303License = "GNU Affero General Public License v3 or later (AGPL-3.0-or-later)";
@@ -88,8 +88,8 @@ void LB303AudioProcessorEditor::ParameterGrid::setLineReadingMode()
 }
 void LB303AudioProcessorEditor::ParameterGrid::setEntryAccessibility()
 {
-    setTitle (editor.contextName() + ". Grid");
-    setDescription ("Alt+L");
+    setTitle (editor.contextName() + (editor.keyboardTheme() ? ". Keyboard" : ". Grid"));
+    setDescription (editor.shortcutSettings.hint ("grid"));
 }
 void LB303AudioProcessorEditor::ParameterGrid::focusGained (FocusChangeType cause)
 {
@@ -151,7 +151,7 @@ void LB303AudioProcessorEditor::NumericEdit::focusGained (FocusChangeType why)
     editor.syncAutomationIndicator(true);
     setTitle ("Edit. " + juce::String (lb303::catalog()[editor.globalIndex()].name)
         + (editor.observedAutomationState == 1 ? ", Auto" : ""));
-    setDescription ("Alt+E");
+    setDescription (editor.shortcutSettings.hint ("numeric"));
     juce::TextEditor::focusGained (why);
     editor.editDirty = true;
     selectAll();
@@ -321,9 +321,26 @@ LB303AudioProcessorEditor::LB303AudioProcessorEditor (LB303AudioProcessor& p)
     numericEdit.setTitle ("Edit");
     numericEdit.setDescription (juce::String());
     addAndMakeVisible (numericEdit);
+    editShortcutsButton.setWantsKeyboardFocus (true);
+    editShortcutsButton.setExplicitFocusOrder (4);
+    editShortcutsButton.onClick = [this] { openShortcutEditor(); };
+    editShortcutsButton.addKeyListener (this);
+    addAndMakeVisible (editShortcutsButton);
+    addChildComponent (shortcutEditor);
+    shortcutEditor.setVisible (false);
+    shortcutEditor.onSave = [this] (const lb303::shortcuts::Settings& proposed)
+    {
+        if (! proposed.save()) return false;
+        shortcutSettings = proposed;
+        themeKeyDown = false;
+        updateShortcutHints();
+        return true;
+    };
+    shortcutEditor.onClose = [this] { closeShortcutEditor(); };
+
 
     // Same main keyboard commands as LJuno: Alt+B browser, Alt+S save,
-    // Alt+minus/plus previous/next. Buttons stay outside the 3-item Tab cycle.
+    // Alt+minus/plus previous/next. Preset buttons stay outside the parameter Tab cycle.
     previousPreset.onClick = [this] { changePreset (-1); };
     nextPreset.onClick = [this] { changePreset (1); };
     browserButton.onClick = [this] { openPresetBrowser (false); };
@@ -333,12 +350,9 @@ LB303AudioProcessorEditor::LB303AudioProcessorEditor (LB303AudioProcessor& p)
         button->setWantsKeyboardFocus (false);
         addAndMakeVisible (*button);
     }
-    // Same Help/accessible About flow as LJuno-116. Do not add a fourth
-    // parameter Tab stop: Alt+H and Alt+A work in Grid, Value and Edit.
+    // Help and About keep their main-window shortcut dispatch.
     helpMenuLookAndFeel = std::make_unique<LBHelpLookAndFeel>();
-    help.setDescription ("Alt+H");
     help.onClick = [this] { showHelpLanguageMenu(); };
-    aboutButton.setDescription ("Alt+A");
     aboutButton.onClick = [this] { openAbout(); };
     for (auto* button : { &help, &aboutButton })
     {
@@ -346,9 +360,10 @@ LB303AudioProcessorEditor::LB303AudioProcessorEditor (LB303AudioProcessor& p)
         addAndMakeVisible (*button);
     }
 
+    updateShortcutHints();
     const auto aboutText = juce::String ("LB-303\nVersion: ") + lb303Version
         + "\nRelease date: " + lb303ReleaseDate
-        + "\nFixed: sequencer Accent and tied-step velocity updates, MIDI step-entry recovery, step preview, and Repeat Random playback stability"
+        + "\nNew: Keyboard theme per section and customizable shortcuts (Edit Shortcuts)"
         + "\nLicense: " + lb303License
         + "\nProject: " + lb303ProjectUrl
         + "\nContact: " + lb303ContactEmail;
@@ -413,6 +428,7 @@ LB303AudioProcessorEditor::LB303AudioProcessorEditor (LB303AudioProcessor& p)
     addAndMakeVisible (*stepEditor);
     stepEditor->setVisible (false);
     processor.syncSelectedPatternPerformance (true);
+    loadKeyboardThemes();
     populateContext();
     // Children exist before JUCE's resize notifications (TEST1.2 crash fix).
     setResizable (true, true);
@@ -434,7 +450,7 @@ LB303AudioProcessorEditor::~LB303AudioProcessorEditor()
 }
 std::unique_ptr<juce::AccessibilityHandler> LB303AudioProcessorEditor::createAccessibilityHandler()
 {
-    // No duplicate editor/window title in NVDA; expose only the three controls.
+    // No duplicate editor/window title in NVDA; expose the main controls.
     return createIgnoredAccessibilityHandler (*this);
 }
 
@@ -467,16 +483,9 @@ bool LB303AudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         || (presetBrowser != nullptr && presetBrowser->active()))
         return false;
 
-    const auto mods = key.getModifiers();
-    const auto code = key.getKeyCode();
-    const bool parameterAutomation = mods.isCtrlDown() && mods.isShiftDown() && !mods.isAltDown()
-        && (juce::CharacterFunctions::toLowerCase(juce::juce_wchar(code)) == 'a'
-            || juce::CharacterFunctions::toLowerCase(key.getTextCharacter()) == 'a');
-    const bool pageSwitch = mods.isCtrlDown() && !mods.isAltDown() && code == juce::KeyPress::tabKey;
-    const bool patternSwitch = mods.isCtrlDown() && !mods.isAltDown() && !mods.isShiftDown()
-        && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey);
-    if (!parameterAutomation && !pageSwitch && !patternSwitch) return false;
-
+    if (! mainShortcutContext()) return false;
+    const auto chord = lb303::shortcuts::fromKey (key);
+    if (shortcutSettings.assigned (chord) < 0 && shortcutSettings.original (chord) < 0) return false;
     const auto control = numericEdit.hasKeyboardFocus (true) ? Control::edit
                        : parameterValue.hasKeyboardFocus (true) ? Control::value
                                                                 : Control::grid;
@@ -498,7 +507,7 @@ void LB303AudioProcessorEditor::scheduleInitialFocusTransfer()
 
 void LB303AudioProcessorEditor::performInitialFocusTransfer()
 {
-    if (aboutOpen) return;
+    if (aboutOpen || shortcutEditor.isVisible()) return;
     if (! isShowing() || (presetBrowser != nullptr && presetBrowser->active())
         || (stepEditor != nullptr && stepEditor->isOpen())) return;
 
@@ -756,6 +765,7 @@ void LB303AudioProcessorEditor::changeContext(int direction)
     // Ctrl+Tab forward, Ctrl+Shift+Tab backward, wrap across four pages.
     const int pages = static_cast<int>(lb303::basslineCount + 2);
     context = (context + (direction < 0 ? pages - 1 : 1)) % pages;
+    loadKeyboardThemes();
     populateContext();
     rememberEditorLocation();
     focusControl (Control::grid, true);
@@ -764,7 +774,7 @@ void LB303AudioProcessorEditor::changeContext(int direction)
         {
             if (safe != nullptr && safe->parameterGrid.hasKeyboardFocus (true))
                 lb303::announceToActiveScreenReader (safe->parameterGrid,
-                                                     safe->contextName());
+                                                     safe->contextName() + (safe->keyboardTheme() ? ", Keyboard" : ""));
         });
 }
 juce::String LB303AudioProcessorEditor::labelFor (int index) const
@@ -784,7 +794,13 @@ void LB303AudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("LB-303", 18, 8, 190, 34, juce::Justification::centredLeft);
     g.setColour (juce::Colour (0xffb5c9e2));
     g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultSansSerifFontName(), 14.0f, juce::Font::plain)));
-    g.drawText (contextName() + " | Ctrl+Tab / Ctrl+Shift+Tab: Bassline 1 / Bassline 2 / Sequencer / FX", 203, 12, getWidth() - 223, 27,
+    const auto hint = [this] (const char* id) { return shortcutSettings.hint (id); };
+    const auto showHint = [&hint] (const char* id, const char* label) -> juce::String
+    {
+        const auto key = hint (id);
+        return key.isEmpty() ? juce::String {} : " | " + key + ": " + label;
+    };
+    g.drawText (contextName() + (keyboardTheme() ? " | Keyboard" : "") + showHint ("nextSection", "Next section") + showHint ("previousSection", "Previous section"), 203, 12, getWidth() - 223, 27,
                 juce::Justification::centredLeft);
 
     const bool fxView = context == static_cast<int> (lb303::fxContextIndex);
@@ -815,7 +831,7 @@ void LB303AudioProcessorEditor::paint (juce::Graphics& g)
     }
     g.setColour (juce::Colour (0xffb5c9e2));
     g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultSansSerifFontName(), 12.0f, juce::Font::plain)));
-    g.drawText ("Grid / Value / Edit | Alt+M: Pattern / Song | Ctrl+Up/Down: pattern | Alt+P: Space target | Alt+Q: steps",
+    g.drawText (juce::String ("Grid / Value / Edit / Edit Shortcuts") + showHint ("preview", "Pattern / Song") + showHint ("patternUp", "Next pattern") + showHint ("patternDown", "Previous pattern") + showHint ("transport", "Space target") + showHint ("sequencer", "Steps"),
                 18, getHeight() - 26, getWidth() - 36, 18, juce::Justification::centredLeft);
 }
 void LB303AudioProcessorEditor::resized()
@@ -839,6 +855,8 @@ void LB303AudioProcessorEditor::resized()
     area.removeFromTop (7);
     auto controls = area.removeFromTop (38);
     const auto editorWidth = juce::jmin (200, juce::jmax (100, controls.getWidth() / 4));
+    editShortcutsButton.setBounds (controls.removeFromRight (130));
+    controls.removeFromRight (9);
     numericEdit.setBounds (controls.removeFromRight (editorWidth));
     controls.removeFromRight (9);
     parameterValue.setBounds (controls);
@@ -848,6 +866,7 @@ void LB303AudioProcessorEditor::resized()
     if (stepEditor != nullptr) stepEditor->setBounds (getLocalBounds().reduced (24));
     if (presetBrowser != nullptr) presetBrowser->setBounds (getLocalBounds().reduced (12));
 
+    shortcutEditor.setBounds (getLocalBounds().reduced (16));
     // Mirror LJuno's modal About: text, project link, contact link, Close.
     auto aboutArea = getLocalBounds().withSizeKeepingCentre (
         juce::jmin (700, getWidth() - 32), juce::jmin (430, getHeight() - 32));
@@ -864,7 +883,7 @@ void LB303AudioProcessorEditor::resized()
 }
 void LB303AudioProcessorEditor::mouseDown (const juce::MouseEvent& event)
 {
-    if (! drawnGrid.contains (event.getPosition())) return;
+    if (! mainShortcutContext() || ! drawnGrid.contains (event.getPosition())) return;
     const bool fxView = context == static_cast<int> (lb303::fxContextIndex);
     const int columns = fxView ? static_cast<int> (fxColumnLengths.size())
                                : columnsFor (currentParameterCount());
@@ -887,6 +906,11 @@ void LB303AudioProcessorEditor::mouseDown (const juce::MouseEvent& event)
 }
 void LB303AudioProcessorEditor::timerCallback()
 {
+    const auto themeChord = shortcutSettings.get ("theme");
+    if (themeKeyDown && (themeChord == lb303::shortcuts::disabledChord
+        || ! juce::KeyPress::isKeyCurrentlyDown (themeChord.code))) themeKeyDown = false;
+    editShortcutsButton.setEnabled (mainShortcutContext());
+    if (shortcutEditor.isVisible()) return;
     processor.syncSelectedPatternPerformance();
     if (stepEditor != nullptr && stepEditor->isOpen()) stepEditor->refresh();
     else
@@ -1089,7 +1113,7 @@ void LB303AudioProcessorEditor::focusControl (Control target, bool defer)
 {
     const auto doFocus = [safe = juce::Component::SafePointer<LB303AudioProcessorEditor> (this), target]
     {
-        if (safe == nullptr) return;
+        if (safe == nullptr || safe->shortcutEditor.isVisible()) return;
         juce::Component* control = target == Control::grid
             ? static_cast<juce::Component*> (&safe->parameterGrid)
             : target == Control::value
@@ -1402,7 +1426,111 @@ void LB303AudioProcessorEditor::pasteBasslineParameters (Control current)
         "Parameters pasted to Bassline " + juce::String (context + 1));
 }
 
+bool LB303AudioProcessorEditor::mainShortcutContext() const
+{
+    return ! shortcutEditor.isVisible() && ! aboutOpen && ! helpLanguageMenuOpen
+        && (stepEditor == nullptr || ! stepEditor->isOpen())
+        && (presetBrowser == nullptr || ! presetBrowser->active());
+}
+namespace
+{
+juce::File keyboardThemeFile()
+{
+    return lb303::shortcuts::Settings::file().getSiblingFile ("keyboard-themes.xml");
+}
+constexpr const char* themeSections[] { "Bassline1", "Bassline2", "Sequencer", "FX" };
+}
+void LB303AudioProcessorEditor::loadKeyboardThemes()
+{
+    if (auto xml = juce::XmlDocument::parse (keyboardThemeFile()); xml != nullptr && xml->hasTagName ("KEYBOARD_THEMES"))
+        for (size_t i = 0; i < keyboardThemes.size(); ++i)
+            keyboardThemes[i] = xml->getBoolAttribute (themeSections[i], false);
+}
+bool LB303AudioProcessorEditor::saveKeyboardThemes()
+{
+    const auto file = keyboardThemeFile();
+    if (file.getParentDirectory().createDirectory().failed()) return false;
+    juce::XmlElement xml ("KEYBOARD_THEMES");
+    for (size_t i = 0; i < keyboardThemes.size(); ++i) xml.setAttribute (themeSections[i], keyboardThemes[i]);
+    return file.replaceWithText (xml.toString());
+}
+void LB303AudioProcessorEditor::updateShortcutHints()
+{
+    help.setDescription (shortcutSettings.hint ("help"));
+    aboutButton.setDescription (shortcutSettings.hint ("about"));
+    previousPreset.setDescription (shortcutSettings.hint ("previousPreset"));
+    nextPreset.setDescription (shortcutSettings.hint ("nextPreset"));
+    browserButton.setDescription (shortcutSettings.hint ("browser"));
+    saveButton.setDescription (shortcutSettings.hint ("save"));
+    parameterGrid.setLineReadingMode();
+    numericEdit.setDescription (shortcutSettings.hint ("numeric"));
+    repaint();
+}
+void LB303AudioProcessorEditor::focusShortcutButton()
+{
+    juce::AccessibilityHandler::clearCurrentlyFocusedHandler();
+    editShortcutsButton.grabKeyboardFocus();
+    if (auto* handler = editShortcutsButton.getAccessibilityHandler()) handler->grabFocus();
+}
+void LB303AudioProcessorEditor::openShortcutEditor()
+{
+    if (! mainShortcutContext()) return;
+    if (numericEdit.hasKeyboardFocus (true) && editDirty && ! commitEdit()) return;
+    shortcutSettings = lb303::shortcuts::Settings::load();
+    updateShortcutHints();
+    for (auto* c : std::array<juce::Component*, 10> { &parameterGrid, &parameterValue, &numericEdit, &editShortcutsButton,
+        &previousPreset, &nextPreset, &browserButton, &saveButton, &help, &aboutButton }) c->setEnabled (false);
+    shortcutEditor.open (shortcutSettings);
+}
+void LB303AudioProcessorEditor::closeShortcutEditor()
+{
+    shortcutEditor.setVisible (false);
+    for (auto* c : std::array<juce::Component*, 10> { &parameterGrid, &parameterValue, &numericEdit, &editShortcutsButton,
+        &previousPreset, &nextPreset, &browserButton, &saveButton, &help, &aboutButton }) c->setEnabled (true);
+    focusShortcutButton();
+}
 bool LB303AudioProcessorEditor::handleKey (const juce::KeyPress& key, Control current)
+{
+    if (! mainShortcutContext()) return false;
+    using namespace lb303::shortcuts;
+    const auto chord = fromKey (key);
+    if (const auto row = shortcutSettings.assigned (chord); row >= 0)
+    {
+        const auto original = definitions[static_cast<size_t> (row)].original;
+        if (original == definitions[0].original)
+        {
+            if (! themeKeyDown)
+            {
+                themeKeyDown = true;
+                if (current == Control::edit && editDirty && ! commitEdit()) return true;
+                loadKeyboardThemes();
+                const bool enabled = ! keyboardTheme();
+                keyboardThemes[static_cast<size_t> (context)] = enabled;
+                if (! saveKeyboardThemes())
+                {
+                    keyboardThemes[static_cast<size_t> (context)] = ! enabled;
+                    lb303::announceToActiveScreenReader (parameterGrid, "Could not save keyboard theme");
+                    return true;
+                }
+                parameterSearch.reset();
+                repaint();
+                lb303::announceToActiveScreenReader (parameterGrid, enabled ? "Keyboard" : "Standard");
+            }
+            return true;
+        }
+        if (chord == original) return dispatchKey (key, current);
+        dispatchKey (toKey (original), current);
+        return true;
+    }
+    if (shortcutSettings.original (chord) >= 0) return true;
+    // Main shortcuts are exact chords. Prevent old permissive Alt handlers
+    // from bypassing a disabled/reassigned command through modifier aliases.
+    if (key.getModifiers().isAltDown()) return true;
+    if (key.getModifiers().isCtrlDown() && current != Control::edit
+        && (chord.code == juce::KeyPress::homeKey || chord.code == juce::KeyPress::endKey)) return true;
+    return dispatchKey (key, current);
+}
+bool LB303AudioProcessorEditor::dispatchKey (const juce::KeyPress& key, Control current)
 {
     // Arrow/shortcut/navigation keys end the preceding incremental prefix.
     // Normal typing in Edit remains native, not type-ahead.
@@ -1482,7 +1610,7 @@ bool LB303AudioProcessorEditor::handleKey (const juce::KeyPress& key, Control cu
         return true;
     }
     // LJuno preset shortcuts work from Grid, Value and Edit, while preserving
-    // the current parameter, context and the native three-control Tab cycle.
+    // the current parameter, context and the native parameter Tab cycle.
     if (mods.isAltDown() && ! mods.isCtrlDown() && ! mods.isCommandDown())
     {
         if (letter ('h')) { showHelpLanguageMenu(); return true; }
@@ -1528,6 +1656,13 @@ bool LB303AudioProcessorEditor::handleKey (const juce::KeyPress& key, Control cu
         if (letter ('l')) { focusControl (Control::grid, current == Control::edit); return true; }
         if (letter ('e')) { enterEdit(); return true; }
         if (letter ('q')) { openStepEditor(); return true; }
+        if (current == Control::grid && keyboardTheme() && ! mods.isShiftDown()
+            && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey))
+        {
+            const int target = lb303::parameterKeyboard::blockTarget (selected, code == juce::KeyPress::downKey ? 1 : -1, currentParameterCount());
+            if (target >= 0) changeSelection (target);
+            return true;
+        }
         if (code == juce::KeyPress::upKey) { changeValue (1, mods.isShiftDown() ? 10 : 1); return true; }
         if (code == juce::KeyPress::downKey) { changeValue (-1, mods.isShiftDown() ? 10 : 1); return true; }
         if (code == juce::KeyPress::leftKey) { changeStepWidth (-1); return true; }
@@ -1550,8 +1685,8 @@ bool LB303AudioProcessorEditor::handleKey (const juce::KeyPress& key, Control cu
         if (code == juce::KeyPress::tabKey || code == juce::KeyPress::returnKey)
         {
             if (! commitEdit()) return true;
-            focusControl (code == juce::KeyPress::tabKey && mods.isShiftDown()
-                              ? Control::value : Control::grid, true);
+            if (code == juce::KeyPress::tabKey && ! mods.isShiftDown()) focusShortcutButton();
+            else focusControl (code == juce::KeyPress::tabKey ? Control::value : Control::grid, true);
             return true;
         }
         return false; // native text editing, arrow movement, clipboard, etc.
@@ -1560,7 +1695,7 @@ bool LB303AudioProcessorEditor::handleKey (const juce::KeyPress& key, Control cu
     {
         if (current == Control::grid)
         {
-            if (mods.isShiftDown()) enterEdit();
+            if (mods.isShiftDown()) focusShortcutButton();
             else focusControl (Control::value);
         }
         else if (mods.isShiftDown()) focusControl (Control::grid);
@@ -1573,6 +1708,25 @@ bool LB303AudioProcessorEditor::handleKey (const juce::KeyPress& key, Control cu
         return true;
     }
     if (code == juce::KeyPress::backspaceKey) { resetParameter(); return true; }
+    if (current == Control::grid && keyboardTheme() && ! mods.isAnyModifierKeyDown())
+    {
+        const int offset = lb303::shortcuts::isFunctionKey (code) ? -1 : lb303::parameterKeyboard::keyOffset (code);
+        if (offset >= 0)
+        {
+            const int target = lb303::parameterKeyboard::keyTarget (selected, offset, currentParameterCount());
+            if (target == selected) lb303::announceToActiveScreenReader (parameterGrid, labelFor (selected));
+            else if (target >= 0) changeSelection (target);
+            return true;
+        }
+        if (code == juce::KeyPress::upKey) { changeValue (1); return true; }
+        if (code == juce::KeyPress::downKey) { changeValue (-1); return true; }
+        if (code == juce::KeyPress::leftKey) { changeStepWidth (-1); return true; }
+        if (code == juce::KeyPress::rightKey) { changeStepWidth (1); return true; }
+        if (code == juce::KeyPress::pageUpKey) { changeValue (1, valuePageStep); return true; }
+        if (code == juce::KeyPress::pageDownKey) { changeValue (-1, valuePageStep); return true; }
+        if (code == juce::KeyPress::homeKey) { setBoundary (true); return true; }
+        if (code == juce::KeyPress::endKey) { setBoundary (false); return true; }
+    }
     // TEST2.4.67: use the same incremental type-ahead as LSampler TEST165
     // and LJuno TEST120, including word starts and Shift+digits backwards.
     // Name-only: never match the parameter VALUE displayed in the Grid line.
@@ -1756,7 +1910,7 @@ void LB303AudioProcessorEditor::restoreFocusAfterHelpMenu (Control original)
         {
             safe->numericEdit.setTitle (
                 "Edit. " + juce::String (lb303::catalog()[safe->globalIndex()].name));
-            safe->numericEdit.setDescription ("Alt+E");
+            safe->numericEdit.setDescription (safe->shortcutSettings.hint ("numeric"));
             target = &safe->numericEdit;
         }
 
@@ -1843,7 +1997,8 @@ void LB303AudioProcessorEditor::openAbout()
                            static_cast<juce::Component*> (&browserButton),
                            static_cast<juce::Component*> (&saveButton),
                            static_cast<juce::Component*> (&help),
-                           static_cast<juce::Component*> (&aboutButton) })
+                           static_cast<juce::Component*> (&aboutButton),
+                           static_cast<juce::Component*> (&editShortcutsButton) })
         control->setEnabled (false);
     for (auto* control : { static_cast<juce::Component*> (&aboutInfo),
                            static_cast<juce::Component*> (&aboutProject),
@@ -1877,7 +2032,8 @@ void LB303AudioProcessorEditor::closeAbout()
                            static_cast<juce::Component*> (&browserButton),
                            static_cast<juce::Component*> (&saveButton),
                            static_cast<juce::Component*> (&help),
-                           static_cast<juce::Component*> (&aboutButton) })
+                           static_cast<juce::Component*> (&aboutButton),
+                           static_cast<juce::Component*> (&editShortcutsButton) })
         control->setEnabled (true);
     repaint();
     focusControl (aboutReturnControl, true);
@@ -1938,7 +2094,20 @@ bool LB303AudioProcessorEditor::navigateAboutText (const juce::KeyPress& key)
 // KeyListener receives About button events, including Esc/Tab from the links.
 bool LB303AudioProcessorEditor::keyPressed (const juce::KeyPress& key, juce::Component* source)
 {
-    return aboutOpen && handleAboutKey (key, source);
+    if (aboutOpen) return handleAboutKey (key, source);
+    if (source != &editShortcutsButton || ! mainShortcutContext()) return false;
+    const auto chord = lb303::shortcuts::fromKey (key);
+    if (chord.code == juce::KeyPress::tabKey && (chord.mods == 0 || chord.mods == lb303::shortcuts::shift))
+    {
+        if (chord.mods == 0) focusControl (Control::grid);
+        else enterEdit();
+        return true;
+    }
+    if (chord.mods == 0 && (chord.code == juce::KeyPress::returnKey || chord.code == juce::KeyPress::spaceKey))
+    { openShortcutEditor(); return true; }
+    if (shortcutSettings.assigned (chord) >= 0 || shortcutSettings.original (chord) >= 0)
+        return handleKey (key, Control::grid);
+    return false;
 }
 
 bool LB303AudioProcessorEditor::handleAboutKey (const juce::KeyPress& key, juce::Component* source)

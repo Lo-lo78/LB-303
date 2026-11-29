@@ -1,0 +1,3 @@
+LB-303 0.99.8 — 29 November 2026
+Keyboard theme and customizable shortcuts, based on 0.99.7.
+See RELEASE_NOTES_0.99.8.md.

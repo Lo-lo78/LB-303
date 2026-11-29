@@ -66,3 +66,11 @@ foreach ($name in @('LB303SequencerResilienceTest', 'LB303TiedAccentTest',
     if ($LASTEXITCODE -ne 0) { throw "Regression test failed: $name ($LASTEXITCODE)" }
     Write-Host "PASS: $name"
 }
+
+$keyboardTest = Join-Path $build 'LB303ParameterKeyboardTest.exe'
+& $keyboardTest
+if ($LASTEXITCODE -ne 0) { throw "Keyboard theme regression failed: $LASTEXITCODE" }
+
+$shortcutsTest = Join-Path $build 'LB303ShortcutSettingsTest.exe'
+& $shortcutsTest
+if ($LASTEXITCODE -ne 0) { throw "Shortcut settings regression failed: $LASTEXITCODE" }

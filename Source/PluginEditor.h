@@ -5,6 +5,8 @@
 #include "PluginProcessor.h"
 #include "IncrementalParameterSearch.h"
 #include "PresetBrowser.h"
+#include "ParameterKeyboardTheme.h"
+#include "ShortcutEditorPanel.h"
 #include <memory>
 #include <array>
 #include <vector>
@@ -75,6 +77,20 @@ private:
     };
 
     enum class Control { grid, value, edit };
+    lb303::shortcuts::Settings shortcutSettings = lb303::shortcuts::Settings::load();
+    lb303::shortcuts::EditorPanel shortcutEditor;
+    juce::TextButton editShortcutsButton { "Edit Shortcuts" };
+    std::array<bool, 4> keyboardThemes {};
+    bool themeKeyDown = false;
+    bool keyboardTheme() const { return keyboardThemes[static_cast<size_t> (context)]; }
+    void loadKeyboardThemes();
+    bool saveKeyboardThemes();
+    bool mainShortcutContext() const;
+    void updateShortcutHints();
+    void openShortcutEditor();
+    void closeShortcutEditor();
+    void focusShortcutButton();
+    bool dispatchKey (const juce::KeyPress&, Control);
     LB303AudioProcessor& processor;
     ParameterGrid parameterGrid { *this };
     ParameterValue parameterValue { *this };

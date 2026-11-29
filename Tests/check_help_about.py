@@ -7,15 +7,15 @@ cm=(root/'CMakeLists.txt').read_text(encoding='utf-8')
 h=(root/'Source/PluginEditor.h').read_text(encoding='utf-8')
 editor=(root/'Source/PluginEditor.cpp').read_text(encoding='utf-8')
 help=(root/'Help/LB303Help.html').read_text(encoding='utf-8')
-assert 'project(LB303 VERSION 0.99.7' in cm
+assert 'project(LB303 VERSION 0.99.8' in cm
 assert 'juce_add_binary_data(LB303HelpData' in cm
 assert 'Help/LB303Help.html' in cm and 'LB303HelpData' in cm
 assert 'BinaryData::getNamedResource ("LB303Help_html"' in editor
-assert 'lb303ReleaseDate = "17 November 2026"' in editor
-assert 'lb303Version = "0.99.7"' in editor
+assert 'lb303ReleaseDate = "29 November 2026"' in editor
+assert 'lb303Version = "0.99.8"' in editor
 assert 'lb303ProjectUrl = "https://github.com/Lo-lo78/LB-303"' in editor
 assert 'lb303ContactEmail = "vmanolo301@gmail.com"' in editor
-assert 'setDescription ("Alt+H")' in editor and 'setDescription ("Alt+A")' in editor
+assert 'help.setDescription (shortcutSettings.hint ("help"))' in editor and 'aboutButton.setDescription (shortcutSettings.hint ("about"))' in editor
 assert "if (letter ('h')) { showHelpLanguageMenu(); return true; }" in editor
 assert "if (letter ('a')) { openAbout(); return true; }" in editor
 assert 'void LB303AudioProcessorEditor::showHelpLanguageMenu()' in editor
@@ -26,7 +26,7 @@ assert 'file.startAsProcess()' in editor
 assert 'void LB303AudioProcessorEditor::openAbout()' in editor
 assert 'void LB303AudioProcessorEditor::closeAbout()' in editor
 assert 'navigateAboutText' in editor and 'handleAboutKey' in editor
-assert 'if (aboutOpen) return;' in editor # do not steal overlay focus
+assert 'if (aboutOpen || shortcutEditor.isVisible()) return;' in editor # do not steal overlay focus
 assert 'closeAbout();' in editor
 assert 'bool aboutOpen = false' in h
 assert 'class LB303AboutTextEditor' in h
@@ -40,7 +40,7 @@ for term in ['0.99.6','16 November 2026','Alt+H','Alt+A','Alt+Q','Alt+B','101','
  assert help.count(term)>=7,term
 wf=(root/'.github/workflows/build-windows.yml').read_text(encoding='utf-8')
 assert 'python Tests/check_help_about.py' in wf
-assert 'LB-303-0.99.7-Windows-x64' in wf
+assert 'LB-303-0.99.8-Windows-x64' in wf
 assert (root/'.gitignore').exists()
 # Regression: Esc returns native keyboard *and* UIA focus to all three controls.
 assert 'void LB303AudioProcessorEditor::restoreFocusAfterHelpMenu (Control original)' in editor
@@ -53,6 +53,6 @@ assert 'target->grabKeyboardFocus();' in editor
 assert 'handler->grabFocus();' in editor
 assert 'safe->parameterGrid.setEntryAccessibility();' in editor
 assert 'safe->parameterValue.setEntryAccessibility();' in editor
-assert 'safe->numericEdit.setDescription ("Alt+E")' in editor
+assert 'safe->numericEdit.setDescription (safe->shortcutSettings.hint ("numeric"))' in editor
 assert 'restoreFocusAfterHelpMenu (Control)' in h
 print('PASS: Help HTML embedded, seven real translations, popup menu, Alt+H, About, Alt+A, version/date, NVDA navigation, CI and dotfiles')
