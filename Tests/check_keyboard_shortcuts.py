@@ -16,6 +16,6 @@ assert 'LB303ParameterKeyboardTest' in (r/'CMakeLists.txt').read_text()
 help=(r/'Help/LB303Help.html').read_text(encoding='utf-8')
 for lang in ('en','it','es','fr','ru','zh','ja'):
     block=help.split(f'<article class="manual" id="{lang}"',1)[1].split('</article>',1)[0]
-    for term in ('0.99.8','Ctrl+Alt+K','Edit Shortcuts','Alt+S','32'):
+    for term in ('0.99.9','Ctrl+Alt+K','Edit Shortcuts','Alt+S','32'):
         assert term in block,(lang,term)
 print('PASS: Keyboard theme and accessible shortcut integration, seven Help languages')

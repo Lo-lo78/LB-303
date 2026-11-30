@@ -1,0 +1,2 @@
+LB-303 0.99.9 — 30 November 2026
+Based on TEST2.4.78. See RELEASE_NOTES_0.99.9.md.
