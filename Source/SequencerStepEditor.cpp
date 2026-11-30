@@ -1629,7 +1629,7 @@ bool SequencerStepEditor::handleSongKey (const juce::KeyPress& key)
     return true;
 }
 
-bool SequencerStepEditor::keyPressed (const juce::KeyPress& key)
+bool SequencerStepEditor::dispatchKey (const juce::KeyPress& key)
 {
     if (! opened) return juce::Label::keyPressed (key);
     // Alt+Q closes the entire editor exactly like Esc, including from the picker.
@@ -1963,4 +1963,42 @@ bool SequencerStepEditor::keyPressed (const juce::KeyPress& key)
         if (ch == lowerKeys[static_cast<size_t> (i)]) { selectStep (8 + i); return true; }
     }
     return true; // prevent focus escape into REAPER or underlying grids
+}
+
+unsigned SequencerStepEditor::shortcutScope() const
+{
+    using namespace lb303::shortcuts;
+    if (!opened || (songView && songConfirmClear)) return 0;
+    return midiEntryActive ? midiEntry : pickerOpen ? picker : songView ? song : steps;
+}
+bool SequencerStepEditor::dispatchShortcut (int row)
+{
+    using namespace lb303::shortcuts;
+    if (!juce::isPositiveAndBelow (row, static_cast<int> (definitions.size()))) return false;
+    const auto& d = definitions[static_cast<size_t> (row)];
+    if ((d.scopes & shortcutScope()) == 0) return false;
+    const auto handled = dispatchKey (toKey (d.original));
+    if (onShortcutScopeChanged) onShortcutScopeChanged();
+    return handled;
+}
+bool SequencerStepEditor::keyPressed (const juce::KeyPress& key)
+{
+    using namespace lb303::shortcuts;
+    if (!opened || shortcutSettings == nullptr) return dispatchKey (key);
+    if (songView && songConfirmClear) return handleSongKey (key);
+    const auto scope = shortcutScope();
+    const auto chord = fromKey (key);
+    if (const auto row = shortcutSettings->assigned (chord, scope); row >= 0)
+        return dispatchShortcut (row);
+    if (chord == lb303::shortcuts::Chord {K::escapeKey, 0})
+    {
+        const auto localExit = scope == midiEntry ? "midi.cancel" : scope == picker ? "picker.close" : "seq.close";
+        if (shortcutSettings->get (localExit) == disabledChord && shortcutSettings->get ("sequencer") == disabledChord)
+            return dispatchKey (key);
+    }
+    if (scope != midiEntry && chord == lb303::shortcuts::Chord {K::spaceKey, 0} && !processor.spaceControlsSequencerPreview()) return false;
+    if (shortcutSettings->original (chord, scope) >= 0) return true;
+    // Only the picker's native incremental search is a non-command fallback.
+    if (scope == picker && lb303ParameterSearchCharacter (key) != 0) return handlePickerKey (key);
+    return true;
 }

@@ -55,6 +55,7 @@ jobs:
           python Tests/check_release_0996.py
           python Tests/check_release_0997.py
           python Tests/check_keyboard_shortcuts.py
+          python Tests/check_scoped_command_shortcuts.py
           python Tests/test_midi_key_speech.py
           python Tests/test_midi_entry_esc.py
           python Tests/test_midi_entry_session_transaction.py

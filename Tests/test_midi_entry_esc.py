@@ -2,7 +2,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 is_lb = (root / "Source/SequencerStepEditor.cpp").exists()
 cpp = (root / ("Source/SequencerStepEditor.cpp" if is_lb else "Source/PluginEditor.cpp")).read_text(encoding="utf-8")
-start = cpp.index("bool SequencerStepEditor::keyPressed" if is_lb else "bool LJuno116AudioProcessorEditor::handleSequencerEditorKey")
+start = cpp.index("bool SequencerStepEditor::dispatchKey" if is_lb else "bool LJuno116AudioProcessorEditor::handleSequencerEditorKey")
 segment = cpp[start:]
 active = segment.index("if (midiEntryActive)\n    {")
 # ESC must terminate recording before the MIDI-mode catch-all and before the

@@ -10,6 +10,7 @@
 #include "SongArrangement.h"
 #include "PresetManager.h"
 #include "MidiStepEntryQueue.h"
+#include "ShortcutPreferences.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -65,6 +66,7 @@ public:
     };
     EditorSessionState editorSession;
 
+    lb303::shortcuts::MidiRouter midiCommandRouter;
     MidiStepEntryQueue midiStepEntry; // transient editor mode, never serialised
     juce::AudioProcessorValueTreeState parameters;
     lb303::PresetManager presetManager;
@@ -120,6 +122,8 @@ public:
     const lb303::SequencerState& patternBank (size_t lane) const noexcept { return sequenceBanks[lane == 0 ? 0 : 1]; }
 
 private:
+    juce::MidiBuffer midiCommandScratch;
+    void filterMidiCommands (juce::MidiBuffer&);
     std::unique_ptr<LB303ReaperHostExtension> reaperHostExtension;
     void parameterChanged (const juce::String& parameterID, float newValue) override;
     std::atomic<bool> mirroringPerformance { false };

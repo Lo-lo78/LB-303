@@ -4,7 +4,7 @@ e=(r/'Source/PluginEditor.cpp').read_text(encoding='utf-8')
 h=(r/'Source/PluginEditor.h').read_text(encoding='utf-8')
 s=(r/'Source/ShortcutPreferences.h').read_text(encoding='utf-8')
 p=(r/'Source/ShortcutEditorPanel.h').read_text(encoding='utf-8')
-assert s.count('    Definition {')==32
+assert s.count('    Definition {')==160
 for text in ('"theme", "Toggle Standard / Keyboard theme"', "{'K', ctrl | alt}", "{'C', alt}", "{'V', alt}", 'disabledChord', 'shortcut already used'):
     assert text.lower() in s.lower(),text
 for text in ('editShortcutsButton.setExplicitFocusOrder (4)', 'shortcutSettings.original (chord) >= 0', 'parameterKeyboard::keyTarget', 'parameterKeyboard::blockTarget', 'keyboard-themes.xml', 'loadKeyboardThemes();', 'saveKeyboardThemes()', 'safe->contextName() + (safe->keyboardTheme() ? ", Keyboard" : "")', 'focusShortcutButton()', 'shortcutSettings.hint ("grid")', 'shortcutSettings.hint ("numeric")'):

@@ -257,8 +257,8 @@ assert 'Parameter Lock editing and playback arrive in TEST2.3' not in step
 
 # TEST2.2.6: Remove the picker-only track switch and match LJuno's
 # "selected <name>" convention for locks already assigned to this step.
-picker_handler = step.split('bool SequencerStepEditor::handlePickerKey (', 1)[1].split('bool SequencerStepEditor::keyPressed (', 1)[0]
-normal_editor = step.split('bool SequencerStepEditor::keyPressed (', 1)[1]
+picker_handler = step.split('bool SequencerStepEditor::handlePickerKey (', 1)[1].split('bool SequencerStepEditor::dispatchKey (', 1)[0]
+normal_editor = step.split('bool SequencerStepEditor::dispatchKey (', 1)[1]
 assert 'changePickerTrack' not in step and 'changePickerTrack' not in step_h
 assert 'pickerStepPerTrack' not in step and 'pickerStepPerTrack' not in step_h
 assert 'if (mods.isCtrlDown() && (code == juce::KeyPress::upKey' in picker_handler
@@ -1061,7 +1061,7 @@ assert 'code == juce::KeyPress::spaceKey && mods.isShiftDown()' in step
 assert 'code == juce::KeyPress::spaceKey && ! mods.isAltDown() && ! mods.isShiftDown()' not in step
 assert step.count('toggleSongRow(); return true;') == 1
 assert 'Selected P' in step and 'Deselected P' in step
-song_code_2426 = step.split('bool SequencerStepEditor::handleSongKey (', 1)[1].split('bool SequencerStepEditor::keyPressed (', 1)[0]
+song_code_2426 = step.split('bool SequencerStepEditor::handleSongKey (', 1)[1].split('bool SequencerStepEditor::dispatchKey (', 1)[0]
 assert song_code_2426.count('if (! selection.empty())') >= 3
 assert 'if (selection.size() > 1)' not in song_code_2426
 assert song_code_2426.index('code == juce::KeyPress::spaceKey && mods.isShiftDown()') < song_code_2426.index('if (mods.isCtrlDown())')
@@ -1104,7 +1104,7 @@ print('PASS: TEST2.4.28 Song first note at sub-sample boundary; sparse group edi
 # TEST2.4.29 regression: Delete only clears the selected-step mask in Steps,
 # before the Parameters-page lock-delete shortcut. Song Delete is unchanged.
 step_handler = (root / 'Source/SequencerStepEditor.cpp').read_text(encoding='utf-8')
-step_keys = step_handler.split('bool SequencerStepEditor::keyPressed (', 1)[1]
+step_keys = step_handler.split('bool SequencerStepEditor::dispatchKey (', 1)[1]
 clear_steps = step_keys.split('// TEST2.4.29: Delete clears', 1)[1].split('const auto ch =', 1)[0]
 assert 'if (songView) return handleSongKey (key);' in step_keys.split('// TEST2.4.29: Delete clears', 1)[0]
 assert 'if (pickerOpen) return handlePickerKey (key);' in step_keys.split('// TEST2.4.29: Delete clears', 1)[0]

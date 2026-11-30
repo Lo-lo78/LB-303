@@ -250,6 +250,8 @@ void LB303AudioProcessor::auditionSongPattern (int lane, int pattern) noexcept
 
 void LB303AudioProcessor::prepareToPlay (double sampleRate, int)
 {
+    midiCommandScratch.ensureSize (65536);
+    midiCommandRouter.resetAudioState();
     sampleRateHz = sampleRate;
     fallbackPpq = 0.0;
     previewPpq = 0.0;
@@ -312,9 +314,37 @@ int LB303AudioProcessor::currentPattern (size_t lane) const noexcept
                          juce::roundToInt (value (slot)));
 }
 
+void LB303AudioProcessor::filterMidiCommands (juce::MidiBuffer& midi)
+{
+    // Only copy the buffer after the first actual interception. The usual
+    // pass-through path retains every original MIDI byte and timestamp.
+    bool filtered = false;
+    for (const auto event : midi)
+    {
+        const bool consumed = midiCommandRouter.process (lb303::midiCommands::decode (event.data, event.numBytes));
+        if (consumed && !filtered)
+        {
+            midiCommandScratch.clear();
+            for (const auto previous : midi)
+            {
+                if (previous.data == event.data) break;
+                midiCommandScratch.addEvent (previous.data, previous.numBytes, previous.samplePosition);
+            }
+            filtered = true;
+        }
+        if (filtered && !consumed) midiCommandScratch.addEvent (event.data, event.numBytes, event.samplePosition);
+    }
+    if (filtered)
+    {
+        midi.clear();
+        midi.addEvents (midiCommandScratch, 0, -1, 0);
+    }
+}
+
 void LB303AudioProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    if (!midi.isEmpty()) filterMidiCommands (midi);
     if (resetRuntimeRequested.exchange (false, std::memory_order_acq_rel))
     {
         stepAuditionCommand.store (0, std::memory_order_release);

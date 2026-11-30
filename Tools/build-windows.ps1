@@ -74,3 +74,7 @@ if ($LASTEXITCODE -ne 0) { throw "Keyboard theme regression failed: $LASTEXITCOD
 $shortcutsTest = Join-Path $build 'LB303ShortcutSettingsTest.exe'
 & $shortcutsTest
 if ($LASTEXITCODE -ne 0) { throw "Shortcut settings regression failed: $LASTEXITCODE" }
+
+$midiCommandTest = Join-Path $build 'LB303MidiCommandRouterTest.exe'
+& $midiCommandTest
+if ($LASTEXITCODE -ne 0) { throw "MIDI command router regression failed: $LASTEXITCODE" }

@@ -22,8 +22,13 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void focusGained (FocusChangeType) override;
     void refresh();
+    const lb303::shortcuts::Settings* shortcutSettings = nullptr;
+    std::function<void()> onShortcutScopeChanged;
+    unsigned shortcutScope() const;
+    bool dispatchShortcut (int row);
 
 private:
+    bool dispatchKey (const juce::KeyPress&);
     struct StepChange
     {
         int index = 0;

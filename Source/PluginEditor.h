@@ -41,6 +41,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void focusGained (FocusChangeType) override;
+    void visibilityChanged() override;
     bool keyPressed (const juce::KeyPress&) override;
     void mouseDown (const juce::MouseEvent&) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
@@ -90,6 +91,18 @@ private:
     void openShortcutEditor();
     void closeShortcutEditor();
     void focusShortcutButton();
+    bool executeShortcut (int row, Control current);
+    unsigned midiShortcutScope() const;
+    void syncMidiShortcutMode (bool force = false);
+    void drainMidiShortcuts();
+    class MidiShortcutTimer final : public juce::Timer
+    {
+    public:
+        explicit MidiShortcutTimer (LB303AudioProcessorEditor& e) : editor (e) {}
+        void timerCallback() override { editor.drainMidiShortcuts(); }
+    private:
+        LB303AudioProcessorEditor& editor;
+    } midiShortcutTimer {*this};
     bool dispatchKey (const juce::KeyPress&, Control);
     LB303AudioProcessor& processor;
     ParameterGrid parameterGrid { *this };
